@@ -23,24 +23,25 @@ x11 = ["winit/x11", "window_clipboard/x11"]
 wayland = ["winit/wayland", "winit/wayland-dlopen", "winit/wayland-csd-adwaita", "window_clipboard/wayland"]
 
 [dependencies]
-iced_debug.workspace = true
-iced_program.workspace = true
-
-log.workspace = true
-rustc-hash.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
-window_clipboard.workspace = true
-winit.workspace = true
-
-sysinfo.workspace = true
-sysinfo.optional = true
+iced_debug = { version = "0.14.0" }
+iced_program = { version = "0.14.0" }
+log = { version = "0.4" }
+rustc-hash = { version = "2.0" }
+thiserror = { version = "2" }
+tracing = { version = "0.1" }
+window_clipboard = { version = "0.5", default-features = false }
+winit = { version = "0.30", features = ["rwh_06"], default-features = false }
+sysinfo = { version = "0.33", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys.workspace = true
-web-sys.features = ["Document", "Window", "HtmlCanvasElement"]
-wasm-bindgen-futures.workspace = true
+web-sys = { version = "0.3.69", features = ["Document", "Window", "HtmlCanvasElement"] }
+wasm-bindgen-futures = { version = "0.4" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-mundy.workspace = true
-mundy.optional = true
+mundy = { version = "0.2", optional = true, default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.52.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+] }

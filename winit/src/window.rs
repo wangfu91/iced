@@ -25,6 +25,13 @@ use winit::monitor::MonitorHandle;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+#[cfg(target_os = "windows")]
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+#[cfg(target_os = "windows")]
+use windows_sys::Win32::Foundation::{FALSE, HWND, TRUE};
+#[cfg(target_os = "windows")]
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+
 pub struct WindowManager<P, C>
 where
     P: Program,
@@ -80,6 +87,8 @@ where
                 renderer,
                 mouse_interaction: mouse::Interaction::None,
                 redraw_at: None,
+                #[cfg(target_os = "windows")]
+                startup_cloak_pending: false,
                 preedit: None,
                 ime_state: None,
             },
@@ -171,6 +180,8 @@ where
     pub surface_version: u64,
     pub renderer: P::Renderer,
     pub redraw_at: Option<Instant>,
+    #[cfg(target_os = "windows")]
+    pub startup_cloak_pending: bool,
     preedit: Option<Preedit<P::Renderer>>,
     ime_state: Option<(Rectangle, input_method::Purpose)>,
 }
@@ -206,6 +217,33 @@ where
                 self.redraw_at = Some(at);
             }
             RedrawRequest::Wait => {}
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn cloak_for_first_present(&mut self) {
+        if self.startup_cloak_pending {
+            return;
+        }
+
+        if set_dwm_cloaked(self.raw.as_ref(), true) {
+            self.startup_cloak_pending = true;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn finish_startup_cloak(&mut self) {
+        if self.startup_cloak_pending {
+            let _ = set_dwm_cloaked(self.raw.as_ref(), false);
+            self.startup_cloak_pending = false;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn clear_startup_cloak(&mut self) {
+        if self.startup_cloak_pending {
+            let _ = set_dwm_cloaked(self.raw.as_ref(), false);
+            self.startup_cloak_pending = false;
         }
     }
 
@@ -301,6 +339,29 @@ where
         }
 
         self.preedit = None;
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn set_dwm_cloaked(window: &winit::window::Window, cloaked: bool) -> bool {
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+
+    let value = if cloaked { TRUE } else { FALSE };
+
+    unsafe {
+        DwmSetWindowAttribute(
+            handle.hwnd.get() as HWND,
+            DWMWA_CLOAK as u32,
+            &value as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&value) as u32,
+        )
+        >= 0
     }
 }
 
