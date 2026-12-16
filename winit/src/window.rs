@@ -89,6 +89,8 @@ where
                 surface_error_at: None,
                 renderer,
                 mouse_interaction: mouse::Interaction::None,
+                #[cfg(target_os = "windows")]
+                startup_cloak_pending: false,
                 redraw_at: None,
                 frame_clock: FrameClock {
                     anchor: Instant::now(),
@@ -193,6 +195,8 @@ where
     pub surface_version: u64,
     pub surface_error_at: Option<Instant>,
     pub renderer: P::Renderer,
+    #[cfg(target_os = "windows")]
+    startup_cloak_pending: bool,
     pub redraw_at: Option<Instant>,
     frame_clock: FrameClock,
     preedit: Option<Preedit<P::Renderer>>,
@@ -314,6 +318,24 @@ where
             RedrawRequest::Wait => {
                 self.frame_burst = 0;
             }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn cloak_for_first_present(&mut self) {
+        if self.startup_cloak_pending {
+            return;
+        }
+
+        if set_dwm_cloaked(self.raw.as_ref(), true) {
+            self.startup_cloak_pending = true;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn clear_startup_cloak(&mut self) {
+        if self.startup_cloak_pending && set_dwm_cloaked(self.raw.as_ref(), false) {
+            self.startup_cloak_pending = false;
         }
     }
 
@@ -716,5 +738,32 @@ mod tests {
             stamps[0] >= boundary,
             "the frame is stamped before the blink boundary"
         );
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn set_dwm_cloaked(window: &winit::window::Window, cloaked: bool) -> bool {
+    use windows_sys::Win32::Foundation::{FALSE, HWND, TRUE};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+
+    let value = if cloaked { TRUE } else { FALSE };
+
+    // SAFETY: The window owns the HWND and the BOOL lives throughout the call.
+    unsafe {
+        DwmSetWindowAttribute(
+            handle.hwnd.get() as HWND,
+            DWMWA_CLOAK as u32,
+            std::ptr::from_ref(&value).cast(),
+            std::mem::size_of_val(&value) as u32,
+        ) >= 0
     }
 }

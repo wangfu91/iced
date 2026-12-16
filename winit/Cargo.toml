@@ -50,3 +50,7 @@ wasm-bindgen-futures.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 mundy.workspace = true
 mundy.optional = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys.workspace = true
+windows-sys.features = ["Win32_Foundation", "Win32_Graphics_Dwm"]

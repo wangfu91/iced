@@ -663,6 +663,9 @@ async fn run_instance<P>(
                 let _ = ui_caches.insert(id, user_interface::Cache::default());
 
                 if make_visible {
+                    #[cfg(target_os = "windows")]
+                    window.cloak_for_first_present();
+
                     window.raw.set_visible(true);
                 }
 
@@ -945,6 +948,9 @@ async fn run_instance<P>(
                         ) {
                             Ok(()) => {
                                 present_span.finish();
+
+                                #[cfg(target_os = "windows")]
+                                window.clear_startup_cloak();
                             }
                             Err(error) => match error {
                                 compositor::SurfaceError::OutOfMemory => {
@@ -954,7 +960,9 @@ async fn run_instance<P>(
                                 compositor::SurfaceError::Occluded => {
                                     present_span.finish();
 
-                                    // Do nothing and wait for window to become visible again
+                                    // A cloaked window may stay occluded until we reveal it.
+                                    #[cfg(target_os = "windows")]
+                                    window.clear_startup_cloak();
                                 }
                                 compositor::SurfaceError::Timeout => {
                                     present_span.finish();
@@ -1485,10 +1493,27 @@ fn run_action<'a, P, C>(
             }
             window::Action::SetMode(id, mode) => {
                 if let Some(window) = window_manager.get_mut(id) {
-                    window.raw.set_visible(conversion::visible(mode));
+                    let visible = conversion::visible(mode);
+
+                    #[cfg(target_os = "windows")]
+                    let showing = visible && window.raw.is_visible() == Some(false);
+
+                    #[cfg(target_os = "windows")]
+                    if showing {
+                        window.cloak_for_first_present();
+                    } else if !visible {
+                        window.clear_startup_cloak();
+                    }
+
+                    window.raw.set_visible(visible);
                     window
                         .raw
                         .set_fullscreen(conversion::fullscreen(window.raw.current_monitor(), mode));
+
+                    #[cfg(target_os = "windows")]
+                    if showing {
+                        window.raw.request_redraw();
+                    }
                 }
             }
             window::Action::SetIcon(id, icon) => {
